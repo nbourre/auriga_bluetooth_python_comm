@@ -10,6 +10,7 @@ Cross-platform graphical interfaces for communicating with MakeBlock robots over
 | `gui_ble_wasd.py` | Tkinter | WASD keyboard control, actions | Robot movement control |
 | `gui_ble_pygame.py` | Pygame | Real-time visual display, streaming | High-performance control |
 | `gui_ble_telemetry.py` | Pygame | Sensor data visualization, graphs | Telemetry monitoring |
+| `gui_ble_telemetry_a26.py` | Pygame | vA26 commands and telemetry state labels | 1SX session project |
 
 ---
 
@@ -267,6 +268,22 @@ SPACE       - Start/stop logging
 R           - Reset graph
 E           - Export data
 ```
+
+---
+
+## 5. gui_ble_telemetry_a26.py - vA26 Robot Project
+
+**Purpose:** Control the robot using the vA26 assignment commands and display its JSON telemetry.
+
+**Usage:** From the repository root, run:
+```bash
+python gui_apps/gui_ble_telemetry_a26.py
+```
+
+The app loads the root-level `actions_a26.json`, sends commands terminated by `\n`
+without a binary header, and shows the named robot states. `F2` scans for BLE
+devices; `G`, `X`, and `M` send `GO`, `STOP`, and `MAN`; `1`/`2`/`3` select
+the configured cruise speeds; hold `W`/`A`/`S`/`D` for manual movement.
 
 ---
 

@@ -1,6 +1,7 @@
 import json
 import math
-from typing import Any, Dict, List, Optional
+import os
+from typing import Any, Dict, List, Optional, Tuple
 
 import pygame
 
@@ -552,10 +553,22 @@ class App:
     BG = (25, 28, 34)
     FG = (235, 235, 235)
     ACCENT = (80, 180, 255)
+    WINDOW_TITLE = "BLE Robot Telemetry Monitor"
+    SCREEN_TITLE = "Robot Telemetry Monitor"
+    CONTROLS_TEXT = "Controls: C=Scan | ENTER=Connect | UP/DOWN=Select | H=Header | F=Line End | +/-=Freq | T=Type | ESC=Quit"
+    TEXT_INPUT_HINT = "Text message: press T to type | ENTER to send | ESC to cancel"
+    SCAN_HINT = "No devices (press C to scan)"
+    ACTIONS_FILE = "actions.json"
+    INITIAL_LINE_ENDING = "BOTH"
+    USE_HEADER_BY_DEFAULT = False
+    HEADER_TOGGLE_ENABLED = True
+    LINE_ENDING_TOGGLE_ENABLED = True
+    SCAN_KEY = pygame.K_c
+    SHOW_GYRO_DIAL = True
 
     def __init__(self) -> None:
         pygame.init()
-        pygame.display.set_caption("BLE Robot Telemetry Monitor")
+        pygame.display.set_caption(self.WINDOW_TITLE)
         self.screen = pygame.display.set_mode((1200, 800), pygame.RESIZABLE)
         self.WIDTH = self.screen.get_width()
         self.HEIGHT = self.screen.get_height()
@@ -569,8 +582,8 @@ class App:
         self.message_box = MessageBox(UI_MARGIN_LEFT, log_y, self.WIDTH - 32, UI_LOG_HEIGHT, font=self.font_small)
         
         # Runtime options
-        self.use_header = False
-        self.line_ending_key = 'BOTH'
+        self.use_header = self.USE_HEADER_BY_DEFAULT
+        self.line_ending_key = self.INITIAL_LINE_ENDING
         self.frequency = float(DEFAULT_FREQUENCY_HZ)
 
         # Components
@@ -581,9 +594,13 @@ class App:
         self.conn.payload_wrapper = self._add_header
         self._rx_lines = LineAssembler()
 
-        self.actions_config = ActionsConfig()
+        self.actions_config = ActionsConfig(self.ACTIONS_FILE)
         self.actions_config.load()
-        self.message_box.add(f"Loaded actions.json. Header: [{self.actions_config.header_hex}]\n")
+        actions_filename = os.path.basename(self.actions_config.filename)
+        header_status = "ON" if self.use_header else "OFF"
+        self.message_box.add(
+            f"Loaded {actions_filename}. Header {header_status}: [{self.actions_config.header_hex}]\n"
+        )
 
         self.devices = DeviceSelector(self.conn)
         self.drive = DriveController(self.conn, self.actions_config, self._end_data, self.frequency)
@@ -626,12 +643,15 @@ class App:
         self.message_box.add(f"Sent: {text}{hdr_info}\n")
         return True
 
+    def _state_display(self) -> str:
+        return str(self.telemetry.etat)
+
     # ----------- rendering -----------
     def draw_header(self) -> None:
         y = UI_MARGIN_TOP
         
         # Title
-        img = self.font_title.render("Robot Telemetry Monitor", True, self.ACCENT)
+        img = self.font_title.render(self.SCREEN_TITLE, True, self.ACCENT)
         self.screen.blit(img, (UI_MARGIN_LEFT, y))
         y += img.get_height() + UI_SECTION_SPACING
         
@@ -644,7 +664,7 @@ class App:
         y += img.get_height() + UI_SECTION_SPACING
         
         # Controls info (more compact)
-        img = self.font_small.render("Controls: C=Scan | ENTER=Connect | UP/DOWN=Select | H=Header | F=Line End | +/-=Freq | T=Type | ESC=Quit", True, (150, 150, 150))
+        img = self.font_small.render(self.CONTROLS_TEXT, True, (150, 150, 150))
         self.screen.blit(img, (UI_MARGIN_LEFT, y))
         y += img.get_height() + UI_SECTION_SPACING
         
@@ -669,7 +689,7 @@ class App:
                 devices_box.add(text)
         else:
             # Add empty message as a child element so min_height constraint applies
-            devices_box.add("No devices (press C to scan)")
+            devices_box.add(self.SCAN_HINT)
 
        
         first_hbox.add(checkpoint_box)
@@ -684,10 +704,10 @@ class App:
         # Telemetry section
         col1_vbox = VBox(spacing=UI_SPACING_MEDIUM, min_width=200)
         col1_items = [
-            f"State: {self.telemetry.etat}",
+            f"State: {self._state_display()}",
             f"Timestamp: {self.telemetry.ts} ms",
             f"Chrono: {self.telemetry.chrono} ms",
-            f"Angle Z: {self.telemetry.gz:.2f}°"
+            f"Gyro Z: {self.telemetry.gz:.2f}"
         ]
         for item in col1_items:
             col1_vbox.add(item)
@@ -709,8 +729,8 @@ class App:
         # Add columns_hbox with width to make it expand and fill available space
         telemetry_box.add(columns_hbox, width=UI_COL_1_MIN_WIDTH)
 
-        # Create Dial control for heading visualization
-        dial_control = Dial(self.telemetry, radius=60, font_small=self.font_small, fg_color=self.FG)
+        if self.SHOW_GYRO_DIAL:
+            dial_control = Dial(self.telemetry, radius=60, font_small=self.font_small, fg_color=self.FG)
 
         
         # Actions section
@@ -720,8 +740,9 @@ class App:
                 label = f"{act.get('label') or act.get('key','?').upper()} ({act.get('key','?').upper()})"
                 actions_box.add(label)
         
-        second_hbox.add(telemetry_box) 
-        second_hbox.add(dial_control)
+        second_hbox.add(telemetry_box)
+        if self.SHOW_GYRO_DIAL:
+            second_hbox.add(dial_control)
         second_hbox.add(actions_box)
         master_vbox.add(second_hbox)
         
@@ -733,10 +754,17 @@ class App:
         # Draw the master VBox
         master_vbox.draw(self.screen, font=self.font_small, color=self.FG)
         
-        # text input overlay
-        self.text_input.draw(self.screen, self.font,
-                             pygame.Rect(0, self.HEIGHT - UI_LOG_INPUT_HEIGHT, self.WIDTH, UI_LOG_INPUT_HEIGHT),
-                             margin=UI_MARGIN_LEFT)
+        input_rect = pygame.Rect(0, self.HEIGHT - UI_LOG_INPUT_HEIGHT, self.WIDTH, UI_LOG_INPUT_HEIGHT)
+        pygame.draw.rect(self.screen, (38, 45, 56), input_rect)
+        pygame.draw.rect(self.screen, self.ACCENT, input_rect, 2)
+        input_hint = self.font.render(self.TEXT_INPUT_HINT, True, self.FG)
+        self.screen.blit(input_hint, (input_rect.x + UI_MARGIN_LEFT, input_rect.y + 20))
+        self.text_input.draw(
+            self.screen,
+            self.font,
+            input_rect,
+            margin=UI_MARGIN_LEFT,
+        )
 
     def _draw_telemetry_data(self, x: int, y: int) -> int:
         """Draw telemetry data section using VBoxWithTitle containing HBox. Returns new y position."""
@@ -803,7 +831,7 @@ class App:
                     self.conn.disconnect()
                 else:
                     self.running = False
-            elif ev.key == pygame.K_c:
+            elif ev.key == self.SCAN_KEY:
                 self.mode = 'scanning'
                 self.conn.scan(6.0)
             elif ev.key == pygame.K_t:
@@ -814,9 +842,9 @@ class App:
                 self.devices.move(-1)
             elif ev.key == pygame.K_DOWN:
                 self.devices.move(+1)
-            elif ev.key == pygame.K_h:
+            elif ev.key == pygame.K_h and self.HEADER_TOGGLE_ENABLED:
                 self.use_header = not self.use_header
-            elif ev.key in (pygame.K_f, pygame.K_F1):
+            elif ev.key in (pygame.K_f, pygame.K_F1) and self.LINE_ENDING_TOGGLE_ENABLED:
                 # cycle line endings
                 i = LINE_ENDING_ORDER.index(self.line_ending_key) if self.line_ending_key in LINE_ENDING_ORDER else 2
                 self.line_ending_key = LINE_ENDING_ORDER[(i + 1) % len(LINE_ENDING_ORDER)]
