@@ -36,7 +36,7 @@ UI_COLUMN_2_OFFSET = 350  # For telemetry right column
 UI_DEVICES_PANEL_OFFSET = 600  # For devices panel offset from left
 UI_ACTIONS_PANEL_OFFSET = 600  # For actions panel offset from left
 
-UI_DEVICE_MIN_HEIGHT = UI_DEVICE_MAX * (UI_FONT_SMALL_SIZE)
+UI_DEVICE_MIN_HEIGHT = UI_DEVICE_MAX * (20 + UI_SPACING_SMALL) - UI_SPACING_SMALL
 
 # Checkpoint tracking
 class TelemetryState:
@@ -603,6 +603,7 @@ class App:
         )
 
         self.devices = DeviceSelector(self.conn)
+        self.device_list_start = 0
         self.drive = DriveController(self.conn, self.actions_config, self._end_data, self.frequency)
         self.text_input = TextInputBox(self._send_manual_text, MessageHistory.per_user())
 
@@ -680,11 +681,24 @@ class App:
         checkpoint_box.add(timeline_control, width=timeline_control.get_width(), height=timeline_control.get_height())
         
         # Available Devices section
-        devices_box = VBoxWithTitle("Available Devices:", title_font=self.font, title_color=self.FG, spacing=UI_SPACING_SMALL, min_width=UI_COL_1_MIN_WIDTH, min_height=UI_DEVICE_MIN_HEIGHT)
-        if self.devices.devices:
-            for i, dev in enumerate(self.devices.devices[:UI_DEVICE_MAX]):
-                sel = (i == self.devices.selected_index)
-                color = self.ACCENT if sel else (200, 200, 200)
+        devices = self.devices.devices
+        selected_index = self.devices.selected_index
+        if devices:
+            selected_index = max(0, min(selected_index, len(devices) - 1))
+            self.device_list_start = max(
+                0,
+                min(self.device_list_start, selected_index, len(devices) - UI_DEVICE_MAX),
+                selected_index - UI_DEVICE_MAX + 1,
+            )
+            device_title = f"Available Devices ({selected_index + 1}/{len(devices)}, UP/DOWN):"
+        else:
+            self.device_list_start = 0
+            device_title = "Available Devices:"
+        devices_box = VBoxWithTitle(device_title, title_font=self.font, title_color=self.FG, spacing=UI_SPACING_SMALL, min_width=UI_COL_1_MIN_WIDTH, min_height=UI_DEVICE_MIN_HEIGHT)
+        if devices:
+            visible_devices = devices[self.device_list_start:self.device_list_start + UI_DEVICE_MAX]
+            for i, dev in enumerate(visible_devices, start=self.device_list_start):
+                sel = (i == selected_index)
                 text = f"{'► ' if sel else '  '} {dev.name}"
                 devices_box.add(text)
         else:

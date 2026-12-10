@@ -260,6 +260,7 @@ Sensor configuration in code (similar to `auriga_firmware.py` constants):
 **Keyboard Controls:**
 ```
 C           - Scan devices
+↑ ↓         - Select and scroll through devices
 ENTER       - Connect
 ESC         - Disconnect/Exit
 W A S D     - Drive robot
@@ -283,7 +284,8 @@ python gui_apps/gui_ble_telemetry_a26.py
 The app loads the root-level `actions_a26.json`, sends commands terminated by `\n`
 without a binary header, and shows the named robot states. `F2` scans for BLE
 devices; `G`, `X`, and `M` send `GO`, `STOP`, and `MAN`; `1`/`2`/`3` select
-the configured cruise speeds; hold `W`/`A`/`S`/`D` for manual movement.
+the configured cruise speeds; hold `W`/`A`/`S`/`D` for manual movement. Use
+the up/down arrows to select and scroll through devices, then Enter to connect.
 
 ---
 
